@@ -1,32 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">  
-<modelVersion>4.0.0</modelVersion>
+  <modelVersion>4.0.0</modelVersion>
+
   <parent>
     <groupId>org.jenkins-ci.plugins</groupId>
     <artifactId>plugin</artifactId>
-    <version>1.532</version>
+    <version>5.18</version>
+    <relativePath />
   </parent>
 
-  <groupId>org.jenkins-ci.plugins</groupId>
+  <groupId>org.jenkinsci.plugins</groupId>
   <artifactId>diskcheck</artifactId>
   <version>0.30-SNAPSHOT</version>
   <packaging>hpi</packaging>
 
+  <name>diskcheck Plugin</name>
+  <url>http://github.com/jenkinsci/diskcheck-plugin</url>
   <licenses>
     <license>
       <name>MIT License</name>
       <url>http://opensource.org/licenses/MIT</url>
     </license>
   </licenses>
+  <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
+    <connection>scm:git:git://github.com/jenkinsci/diskcheck-plugin.git</connection>
+    <developerConnection>scm:git:git@github.com:jenkinsci/diskcheck-plugin.git</developerConnection>
+    <tag>${scmTag}</tag>
+    <url>http://github.com/jenkinsci/diskcheck-plugin</url>
+  </scm>
 
-<dependencies>
-  <dependency>
-       <groupId>org.jvnet.hudson</groupId>
-        <artifactId>xstream</artifactId>
-         <version>1.4.7-jenkins-1</version>
-         <scope>test</scope>
-       </dependency>
-</dependencies>
-<distributionManagement>
+  <properties>
+    <revision>1.0</revision>
+    <changelist>-SNAPSHOT</changelist>
+
+    <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
+    <!--<jenkins.baseline>2.479</jenkins.baseline>
+    <jenkins.version>${jenkins.baseline}.3</jenkins.version>-->
+    <jenkins.baseline>2.401</jenkins.baseline>
+    <jenkins.version>${jenkins.baseline}.1</jenkins.version>
+    <gitHubRepo>jenkinsci/${project.artifactId}-plugin</gitHubRepo>
+
+    <spotless.check.skip>false</spotless.check.skip>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- Pick up common dependencies for the selected LTS line: https://github.com/jenkinsci/bom#usage -->
+        <groupId>io.jenkins.tools.bom</groupId>
+        <artifactId>bom-${jenkins.baseline}.x</artifactId>
+        <!--<version>5043.v855ff4819a_0f</version>-->
+        <version>2745.vc7b_fe4c876fa_</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+  <dependencies>
+    <dependency>
+         <groupId>org.jvnet.hudson</groupId>
+          <artifactId>xstream</artifactId>
+           <version>1.4.7-jenkins-1</version>
+           <scope>test</scope>
+         </dependency>
+  </dependencies>
+  <distributionManagement>
    <repository>
     <id>maven.jenkins-ci.org</id>
     <url>https://repo.jenkins-ci.org/releases/</url>
@@ -40,25 +78,38 @@
       <email>mthakkar@cloudera.com</email>
     </developer>
   </developers>
-
-<scm>
-    <connection>scm:git:git://github.com/jenkinsci/diskcheck-plugin.git</connection>
-    <developerConnection>scm:git:git@github.com:jenkinsci/diskcheck-plugin.git</developerConnection>
-    <url>http://github.com/jenkinsci/diskcheck-plugin</url>
-  </scm>
-
+  
   <repositories>
     <repository>
       <id>repo.jenkins-ci.org</id>
-      <url>http://repo.jenkins-ci.org/public/</url>
+      <url>https://repo.jenkins-ci.org/public/</url>
     </repository>
   </repositories>
-
   <pluginRepositories>
     <pluginRepository>
       <id>repo.jenkins-ci.org</id>
-      <url>http://repo.jenkins-ci.org/public/</url>
+      <url>https://repo.jenkins-ci.org/public/</url>
     </pluginRepository>
   </pluginRepositories>
+  
+  <build>
+    <!-- To define the plugin version in your parent POM -->
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.jenkins-ci.tools</groupId>
+          <artifactId>maven-hpi-plugin</artifactId>
+          <version>3.59</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+    <!-- To use the plugin goals in your POM or parent POM -->
+    <plugins>
+      <plugin>
+        <groupId>org.jenkins-ci.tools</groupId>
+        <artifactId>maven-hpi-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
 
 </project>

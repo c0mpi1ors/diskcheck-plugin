@@ -66,8 +66,13 @@ public class Diskcheck extends BuildWrapper {
 		return new NoopEnv();
 	}
 
+	@Override
+	public Descriptor getDescriptor() {
+		return (Descriptor) super.getDescriptor();
+	}
+
 	/**
-	 * Overridden precheckout step, this is where wedo all the work.
+	 * Overridden precheckout step, this is where we do all the work.
 	 * 
 	 * Checks to make sure we have some buildsteps set, and then calls the
 	 * prebuild and perform on all of them.
@@ -78,14 +83,6 @@ public class Diskcheck extends BuildWrapper {
 	 * @param launcher
 	 * @param listener
 	 */
-
-	@Override
-	public Descriptor getDescriptor() {
-		return (Descriptor) super.getDescriptor();
-	}
-
-
-
 	@Override
 	public void preCheckout(AbstractBuild build, Launcher launcher,
 			BuildListener listener) throws IOException, InterruptedException {
