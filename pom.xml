@@ -11,7 +11,7 @@
 
   <groupId>org.jenkinsci.plugins</groupId>
   <artifactId>diskcheck</artifactId>
-  <version>0.30-SNAPSHOT</version>
+  <version>0.31-SNAPSHOT</version>
   <packaging>hpi</packaging>
 
   <name>diskcheck Plugin</name>
@@ -58,11 +58,11 @@
   </dependencyManagement>
   <dependencies>
     <dependency>
-         <groupId>org.jvnet.hudson</groupId>
-          <artifactId>xstream</artifactId>
-           <version>1.4.7-jenkins-1</version>
-           <scope>test</scope>
-         </dependency>
+       <groupId>org.jvnet.hudson</groupId>
+       <artifactId>xstream</artifactId>
+       <version>1.4.7-jenkins-1</version>
+       <scope>test</scope>
+    </dependency>
   </dependencies>
   <distributionManagement>
    <repository>
