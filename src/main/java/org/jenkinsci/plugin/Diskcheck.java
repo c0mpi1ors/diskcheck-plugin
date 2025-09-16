@@ -25,13 +25,22 @@ import java.io.PrintStream;
 
 import hudson.node_monitors.DiskSpaceMonitorDescriptor;
 
-import hudson.tasks.Builder;
-import jenkins.tasks.SimpleBuildStep;
 import hudson.model.TaskListener;
 import hudson.tasks.BuildStepDescriptor;
 import hudson.model.AbstractProject;
 import hudson.model.Run;
 import org.jenkinsci.Symbol;
+import jenkins.model.Jenkins;
+import org.jenkinsci.plugins.workflow.steps.Step;
+import org.jenkinsci.plugins.workflow.steps.StepExecution;
+import org.jenkinsci.plugins.workflow.steps.StepDescriptor;
+import org.jenkinsci.plugins.workflow.steps.StepContext;
+import org.jenkinsci.plugins.workflow.steps.SynchronousNonBlockingStepExecution;
+import java.util.Set;
+import com.google.common.collect.ImmutableSet;
+import lombok.Getter;
+import hudson.EnvVars;
+
 
 /**
  * Class to allow any build step to be performed before the SCM checkout occurs.
@@ -41,10 +50,10 @@ import org.jenkinsci.Symbol;
  */
 
 
-public class Diskcheck extends Builder implements SimpleBuildStep {
+public class Diskcheck extends Step {
 
 
-	private final boolean failOnError;
+	private final String targetNodeName;
 
 	/**
 	 * Constructor taking a list of buildsteps to use.
@@ -53,116 +62,85 @@ public class Diskcheck extends Builder implements SimpleBuildStep {
 	 *            list of but steps configured in the UI
 	 */
 	@DataBoundConstructor
-	public Diskcheck(boolean failOnError) {
-		this.failOnError = failOnError;
+	public Diskcheck(String nodeName) {
+		this.targetNodeName = nodeName;
 	}
     
-    public boolean getFailOnError() {
-        return failOnError;
+    public String getTargetNodeName() {
+        return targetNodeName;
     }
-
-	/**
-	 * Overridden perform step, this is where we do all the work.
-	 * 
-	 * Checks to make sure we have some buildsteps set, and then calls the
-	 * prebuild and perform on all of them.
-	 * 
-	 * @todo handle build steps failure in some sort of reasonable way
-	 * 
-	 * @param build
-	 * @param workspace
-	 * @param launcher
-	 * @param listener
-	 */
+    
     @Override
-    public void perform(Run build,
-                        FilePath workspace,
-                        Launcher launcher,
-                        TaskListener listener) throws InterruptedException, IOException {
-		PrintStream log = listener.getLogger();
-		// Default value of disk space check is 1Gb		
-		int SpaceThreshold;
-		SpaceThreshold = PluginImpl.getInstance().getSpacecheck();
+    public StepExecution start(StepContext context) throws Exception {
+        return new Execution(this, context);
+    }
+    
+    private static class Execution extends SynchronousNonBlockingStepExecution<Float> {
+        @Getter
+        private transient final Diskcheck step;
+        
+        @Getter
+        private final transient TaskListener listener;
 
-        FilePath workspaceDir = new FilePath(build.getRootDir());
+        Execution(Diskcheck step, StepContext context) throws IOException, InterruptedException {
+            super(context);
+            this.step = step;
+            this.listener = context.get(TaskListener.class);
+        }
 
-		log.println("Disk space threshold is set to :" + SpaceThreshold + "Gb");
-		log.println("Checking disk space Now at :" + workspaceDir.toString());
-
-        {
-            /* touch workspace so that it is created on first time */
-            if (!workspaceDir.exists()) {
-                workspaceDir.mkdirs();
-            }
-            Node node1 = build.getExecutor().getOwner().getNode();
-    
-            Computer Comp = node1.toComputer();
-    
-            String NodeName = node1.getNodeName();
-    
-            int roundedSize=0;
-            try 
-            {
-                if ( Comp != null) {
-    
-                    String baseName = workspaceDir.getBaseName();
-                    String buildWorkSpace = workspaceDir.toString();
-                    String buildScript = String.format("new File(\"%s\").getFreeSpace()",buildWorkSpace);
-    
-                    String diskSpace = RemotingDiagnostics.executeGroovy(buildScript, Comp.getChannel());
-                    try { 
-                        diskSpace = diskSpace.split(":")[diskSpace.split(" ").length-1].replaceAll("\\s+","");
-                    }
-                    catch (Exception e){
-                        diskSpace = null;
-                    }
-                    // If we can not get the disk space from remote diagnostic we shall use the diskcheck as a backup
-                    if ( diskSpace == null) {
-                        log.println("diskspace is "+ diskSpace);
-                        if ( DiskSpaceMonitor.DESCRIPTOR.get(Comp)== null )
-                        {   log.println("No Slave Data available trying to get data from slave");
-                        Thread.sleep(1000);
-                        if ( DiskSpaceMonitor.DESCRIPTOR.get(Comp)== null )
-    
-                            log.println(" Could not get Slave Information , Exiting Disk check for this slave");
-                        return;
-                        }
-                        AbstractDiskSpaceMonitor.getAll();
-                        long size = DiskSpaceMonitor.DESCRIPTOR.get(Comp).size;
-                        DiskSpaceMonitorDescriptor.DiskSpace diskSpaceMonitor = new DiskSpaceMonitorDescriptor.DiskSpace(baseName, size);
-                        roundedSize= (int)Float.parseFloat(diskSpaceMonitor.getGbLeft());
-                    } else {
-                        log.println ( "Total Disk space in workspace is "+ diskSpace);
-    
-                        roundedSize = (int) (Long.parseLong(diskSpace) / (1024 * 1024 * 1024));
-                        //roundedSize = (int) (size / (1024 * 1024 * 1024));
-                    }
+        @Override
+        protected Float run() throws Exception {
+            PrintStream log = getListener().getLogger();
+            String nodeName = getStep().getTargetNodeName();
+            Jenkins jenkinsObject = Jenkins.getInstanceOrNull();
+            Float diskFreeSize = null;
+            if (jenkinsObject != null) {
+                Node nodeObject = null;
+                if (nodeName.equalsIgnoreCase("master")) {
+                    nodeObject = jenkinsObject;
+                } else {
+                    nodeObject = jenkinsObject.getNode(nodeName);
                 }
+                if (nodeObject != null) {
+                    Computer Comp = nodeObject.toComputer();
+                    try {
+                        if ( Comp != null) {
+                            if ( DiskSpaceMonitor.DESCRIPTOR.get(Comp)== null ){
+                                log.println("No Slave Data available trying to get data from slave");
+                                Thread.sleep(1000);
+                                if ( DiskSpaceMonitor.DESCRIPTOR.get(Comp)== null )
+                                    log.println(" Could not get Slave Information , Exiting Disk check for this slave");
+                                return diskFreeSize;
+                            }
+                            diskFreeSize= Float.parseFloat(DiskSpaceMonitor.DESCRIPTOR.get(Comp).getGbLeft());
+                        }
+                    }
+                    catch(NullPointerException e ){
+                        log.println("Could not get Slave disk size Information , Exiting Disk check for this slave");
+                        return diskFreeSize;
+                    }
+                    log.println("Total Disk Space Available is: " + diskFreeSize + "Gb");
+                    if (nodeName == "") {
+                        nodeName = "master";
+                    }
+                    log.println(" Node Name: " + nodeName);
+                } else {
+                    log.println("Node with name '" + nodeName + "' not found.");
+                }
+            } else {
+                log.println("Jenkins not found.");
             }
-            catch(NullPointerException e ){
-                log.println("Could not get Slave disk size Information , Exiting Disk check for this slave");
-                return;
-            }
-            log.println("Total Disk Space Available is: " + roundedSize + "Gb");
-    
-            if (NodeName == "") {
-                NodeName = "master";
-            }
-    
-            log.println(" Node Name: " + NodeName);
-    
-            log.println("Running Prebuild steps");
-            if (roundedSize < SpaceThreshold
-                    && !(PluginImpl.getInstance().isDiskrecyclerenabled())) {
-                throw new AbortException(
-                        "Disk Space is too low please look into it before starting a build");
-                        
-            }
-		}
+            return diskFreeSize; // Return the value
+        }
     }
 
-    @Extension @Symbol("diskcheck")
-	public static final class DescriptorImpl extends BuildStepDescriptor<Builder> {
+    @Extension
+	public static final class DescriptorImpl extends StepDescriptor {
+
+        @Override
+        public String getFunctionName() {
+            return "diskcheck";
+        }
 
 		/**
 		 * This human readable name is used in the configuration screen.
@@ -173,8 +151,9 @@ public class Diskcheck extends Builder implements SimpleBuildStep {
 		}
 
         @Override
-        public boolean isApplicable(Class<? extends AbstractProject> t) {
-            return true;
+        public Set<? extends Class<?>> getRequiredContext() {
+            return ImmutableSet
+                .of(Launcher.class, FilePath.class, Run.class, TaskListener.class, EnvVars.class);
         }
 
 	}
