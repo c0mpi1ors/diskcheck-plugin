@@ -21,6 +21,12 @@ import org.kohsuke.stapler.DataBoundConstructor;
 import lombok.Getter;
 import hudson.EnvVars;
 import com.google.common.collect.ImmutableSet;
+import hudson.model.AutoCompletionCandidates;
+import org.kohsuke.stapler.QueryParameter;
+import hudson.model.ItemVisitor;
+import hudson.model.Queue;
+import hudson.model.ItemGroup;
+import org.kohsuke.stapler.AncestorInPath;
 
 /**
  * Class to find which build can be deleted.
@@ -115,6 +121,63 @@ public class FilterHistoryBuild extends Step {
         public Set<? extends Class<?>> getRequiredContext() {
             return ImmutableSet
                 .of(Launcher.class, FilePath.class, Run.class, TaskListener.class, EnvVars.class);
+        }
+
+        public AutoCompletionCandidates doAutoCompleteJobName(@AncestorInPath ItemGroup<?> container, @QueryParameter String value) {
+            // TODO remove code copy&pasted from AutoCompletionCandidates.ofJobNames when it supports testing outside Item bound
+            final AutoCompletionCandidates candidates = new AutoCompletionCandidates();
+            class Visitor extends ItemVisitor {
+                String prefix;
+
+                Visitor(String prefix) {
+                    this.prefix = prefix;
+                }
+
+                @Override
+                public void onItem(Item i) {
+                    String n = contextualNameOf(i);
+                    if ((n.startsWith(value) || value.startsWith(n))
+                            // 'foobar' is a valid candidate if the current value is 'foo'.
+                            // Also, we need to visit 'foo' if the current value is 'foo/bar'
+                            && (value.length() > n.length() || !n.substring(value.length()).contains("/"))
+                            // but 'foobar/zot' isn't if the current value is 'foo'
+                            // we'll first show 'foobar' and then wait for the user to type '/' to show the rest
+                            && i.hasPermission(Item.READ)
+                        // and read permission required
+                            ) {
+                        if (i instanceof Queue.Task && n.startsWith(value))
+                            candidates.add(n);
+
+                        // recurse
+                        String oldPrefix = prefix;
+                        prefix = n;
+                        super.onItem(i);
+                        prefix = oldPrefix;
+                    }
+                }
+
+                private String contextualNameOf(Item i) {
+                    if (prefix.endsWith("/") || prefix.length() == 0)
+                        return prefix + i.getName();
+                    else
+                        return prefix + '/' + i.getName();
+                }
+            }
+
+            if (container == null || container == Jenkins.getInstanceOrNull()) {
+                new Visitor("").onItemGroup(Jenkins.getInstanceOrNull());
+            } else {
+                new Visitor("").onItemGroup(container);
+                if (value.startsWith("/"))
+                    new Visitor("/").onItemGroup(Jenkins.getInstanceOrNull());
+
+                for (StringBuilder p = new StringBuilder("../"); value.startsWith(p.toString()); p .append("../")) {
+                    container = ((Item) container).getParent();
+                    new Visitor(p.toString()).onItemGroup(container);
+                }
+            }
+            return candidates;
+            // END of copy&paste
         }
 
 	}
